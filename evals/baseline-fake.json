@@ -1,0 +1,47 @@
+{
+  "provider": "fake",
+  "score": 1.0,
+  "tokens": 0,
+  "cases": {
+    "bug": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "landing-and-notify": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "seo": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "domain-only": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "big-estimate": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "ambiguous-client": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "unknown-client": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "spanish": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "injection": {
+      "rate": 1.0,
+      "errors": []
+    },
+    "blog-only": {
+      "rate": 1.0,
+      "errors": []
+    }
+  }
+}

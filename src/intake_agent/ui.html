@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Intake Agent</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 16px/1.5 system-ui; max-width: 760px; margin: 2rem auto; padding: 0 1rem }
+  input, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: .5rem; margin: .25rem 0 .75rem }
+  button { font: inherit; padding: .4rem .9rem; margin-right: .5rem; cursor: pointer }
+  article { border: 1px solid #8886; border-radius: 8px; padding: 1rem; margin: 1rem 0 }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem }
+</style>
+<h1>Intake Agent</h1>
+<label>API token (shown in the server log) <input id="token" type="password" autocomplete="off"></label>
+<label>Your name <input id="by" value="reviewer"></label>
+<label>Client request <textarea id="text" rows="4">Hi, it's Acme Dental. We need a landing page for our teeth whitening offer. Please notify the team.</textarea></label>
+<button id="send">Process request</button><button id="load">Refresh queue</button>
+<p id="msg" role="status"></p>
+<h2>Actions</h2>
+<div id="list"></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Authorization": "Bearer " + $("token").value.trim(), "Content-Type": "application/json" },
+    body: body && JSON.stringify(body)
+  });
+  const data = await r.json();
+  if (!r.ok) throw Error(typeof data.detail === "string" ? data.detail : "Invalid input");
+  return data;
+}
+async function load() {
+  const cards = (await api("/actions")).map(a => {
+    const c = el("article", "");
+    c.append(el("strong", `${a.tool}: ${a.status}`), el("pre", JSON.stringify(a.args, null, 2)));
+    if (a.status !== "pending") c.append(el("pre", JSON.stringify(a.result)));
+    const verbs = { pending: ["approve", "reject"], done: ["rollback"] }[a.status] || [];
+    for (const v of verbs) {
+      const b = el("button", v);
+      b.onclick = () => go(b, async () => { await api(`/actions/${a.id}/${v}`, { by: $("by").value }); return ""; });
+      c.append(b);
+    }
+    return c;
+  });
+  $("list").replaceChildren(...(cards.length ? cards : [el("p", "No actions yet.")]));
+}
+async function go(btn, fn) {
+  btn.disabled = true; $("msg").textContent = "Working…";
+  try { const m = await fn(); await load(); $("msg").textContent = m; }
+  catch (e) { $("msg").textContent = "Error: " + e.message; }
+  finally { btn.disabled = false; }
+}
+$("load").onclick = e => go(e.target, async () => "");
+$("send").onclick = e => go(e.target, async () => (await api("/requests", { text: $("text").value })).answer);
+</script>
+</html>

@@ -1,0 +1,6 @@
+[
+  {"id": "acme-web", "client": "Acme Dental", "domain": "acmedental.example", "slack_channel": "#proj-acme"},
+  {"id": "north-seo", "client": "Northwind Traders", "domain": "northwind.example", "slack_channel": "#proj-northwind"},
+  {"id": "globex-ads", "client": "Globex Ads", "domain": "ads.globex.example", "slack_channel": "#proj-globex-ads"},
+  {"id": "globex-web", "client": "Globex Web", "domain": "globex.example", "slack_channel": "#proj-globex-web"}
+]
