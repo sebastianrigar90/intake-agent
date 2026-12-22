@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-sonnet-5-6"
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-6.2-sol"
+    openai_fallback_models: str = ""  # comma-separated, tried in order when the first is down
 
     db_path: Path = Path("data/intake.db")
     prompt_path: Path = HERE / "prompt.md"

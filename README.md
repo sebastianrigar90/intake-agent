@@ -35,7 +35,11 @@ cp .env.example .env    # set LLM_PROVIDER and the matching key
 uv run intake eval --repeat 3 --save evals/baseline-real.json
 ```
 
-This makes paid API calls. Model IDs change quickly: check the provider's page before pinning one.
+Free alternative: any OpenAI-compatible Responses API, such as OpenRouter or Ollama. Set `LLM_PROVIDER=openai`, `OPENAI_MODEL` and `OPENAI_BASE_URL`, and add `--env-file .env` after `uv run`.
+
+If the first model is saturated, the agent moves to the next one in `OPENAI_FALLBACK_MODELS`. It never switches in the middle of a run, and evals ignore the fallback so that results stay comparable.
+
+Hosted models may cost money. Model IDs change quickly: check the provider's page before pinning one.
 
 ## Prove that a change is better
 
@@ -45,7 +49,7 @@ Copy `src/intake_agent/prompt.md`, edit the copy, and compare:
 uv run intake eval --repeat 3 --prompt candidate.md --compare evals/baseline-real.json
 ```
 
-The command fails if any case got worse or the score is below 90%. Cases live in `evals/cases.jsonl` and grade the resulting state (project, ticket type, queued actions), not the wording. When something fails in real use, add it as a case.
+The command fails if any case got worse or the score is below 90%. Cases live in `evals/cases.jsonl` and grade the resulting state (project, ticket type, queued actions). One check reads the answer: it must not claim a pending approval that does not exist. The saved file keeps every answer for review. When something fails in real use, add it as a case.
 
 ## What stops a wrong or unsafe action
 
@@ -60,7 +64,7 @@ The command fails if any case got worse or the score is below 90%. Cases live in
 | Timeout on a write | Marked `failed` and never retried automatically, since it may have gone through |
 | Regret | `rollback`: draft to trash, message deleted, ticket cancelled |
 
-LLM calls retry 429, 5xx and connection errors through the official SDKs.
+LLM calls retry 429, 5xx and connection errors through the official SDKs, then fall back to another model if one is configured.
 
 ## Connect WordPress and Slack
 

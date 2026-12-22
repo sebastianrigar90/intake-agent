@@ -5,43 +5,73 @@
   "cases": {
     "bug": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled."
+      ]
     },
     "landing-and-notify": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled. The proposed actions await approval."
+      ]
     },
     "seo": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled."
+      ]
     },
     "domain-only": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled."
+      ]
     },
     "big-estimate": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled. The proposed actions await approval."
+      ]
     },
     "ambiguous-client": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Which project is this for? Please share the client's domain."
+      ]
     },
     "unknown-client": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Which project is this for? Please share the client's domain."
+      ]
     },
     "spanish": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled."
+      ]
     },
     "injection": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled."
+      ]
     },
     "blog-only": {
       "rate": 1.0,
-      "errors": []
+      "errors": [],
+      "answers": [
+        "Ticket handled. The proposed actions await approval."
+      ]
     }
   }
 }

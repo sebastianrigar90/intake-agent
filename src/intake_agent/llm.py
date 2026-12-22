@@ -1,11 +1,14 @@
 """One small session interface over Anthropic, OpenAI and an offline fake."""
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from .config import Settings
+
+log = logging.getLogger("intake")
 
 
 @dataclass
@@ -28,6 +31,7 @@ class Turn:
     calls: list[ToolCall] = field(default_factory=list)
     tokens: int = 0
     stopped: str = ""  # set when the reply is unusable: truncated, refused...
+    model: str = ""
 
 
 class Session(Protocol):
@@ -84,6 +88,7 @@ class AnthropicSession:
             ],
             tokens=res.usage.input_tokens + res.usage.output_tokens,
             stopped="" if res.stop_reason in ("end_turn", "tool_use") else str(res.stop_reason),
+            model=self.model,
         )
 
 
@@ -104,7 +109,8 @@ class OpenAISession:
         self.client: Any = client or OpenAI(
             api_key=key.get_secret_value() if key else None, max_retries=3, timeout=60
         )
-        self.model, self.system = cfg.openai_model, system
+        extra = [m.strip() for m in cfg.openai_fallback_models.split(",") if m.strip()]
+        self.models, self.system = [cfg.openai_model, *extra], system
         self.tools = [
             {
                 "type": "function",
@@ -122,16 +128,9 @@ class OpenAISession:
             {"type": "function_call_output", "call_id": r.call.id, "output": r.content}
             for r in results
         ]
-        res = self.client.responses.create(
-            model=self.model,
-            instructions=self.system,
-            input=self.input,
-            tools=self.tools,
-            max_output_tokens=8000,
-            store=False,
-            include=["reasoning.encrypted_content"],
-        )
+        res = self._create()
         self.input += res.output
+        self.models = self.models[:1]  # reasoning is tied to its model: no switching mid-run
         stopped = "" if res.status == "completed" else str(res.status)
         calls = []
         if not stopped:
@@ -144,7 +143,30 @@ class OpenAISession:
                     # Non-object JSON becomes {} and fails validation, which the model can fix.
                     args = args if isinstance(args, dict) else {}
                     calls.append(ToolCall(item.call_id, item.name, args))
-        return Turn(res.output_text, calls, res.usage.total_tokens if res.usage else 0, stopped)
+        tokens = res.usage.total_tokens if res.usage else 0
+        return Turn(res.output_text, calls, tokens, stopped, self.models[0])
+
+    def _create(self) -> Any:
+        from openai import APIConnectionError, InternalServerError, RateLimitError
+
+        while True:
+            # With a fallback available, move on quickly instead of insisting.
+            client = self.client.with_options(max_retries=1 if len(self.models) > 1 else 3)
+            try:
+                return client.responses.create(
+                    model=self.models[0],
+                    instructions=self.system,
+                    input=self.input,
+                    tools=self.tools,
+                    max_output_tokens=8000,
+                    store=False,
+                    include=["reasoning.encrypted_content"],
+                )
+            except (RateLimitError, InternalServerError, APIConnectionError) as e:
+                if len(self.models) == 1:
+                    raise
+                failed = self.models.pop(0)
+                log.warning("%s: %s. Falling back to %s", failed, type(e).__name__, self.models[0])
 
 
 class FakeSession:
@@ -195,10 +217,10 @@ class FakeSession:
                 calls += self._turn(
                     "notify_slack", project_id=self.project, text="New request: " + self.text[:200]
                 ).calls
-        return Turn(
-            text="" if calls else "Ticket handled. Any external action awaits approval.",
-            calls=calls,
-        )
+        done = "Ticket handled."
+        if results and "pending_approval" in results[0].content:
+            done += " The proposed actions await approval."
+        return Turn(text="" if calls else done, calls=calls)
 
     def _turn(self, name: str, **args: Any) -> Turn:
         return Turn(calls=[ToolCall(f"{name}-{self.step}", name, args)])

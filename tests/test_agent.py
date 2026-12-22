@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from intake_agent.agent import Agent
 from intake_agent.api import create_app
 from intake_agent.config import Settings
-from intake_agent.evals import regressions, run_evals
+from intake_agent.evals import claims_pending, regressions, run_evals
 from intake_agent.llm import AnthropicSession, OpenAISession, ToolCall, ToolResult, Turn
 from intake_agent.store import Store
 from intake_agent.tools import RunContext, Toolbox, tool_specs
@@ -374,3 +374,90 @@ def test_mcp_cannot_approve(tmp_path):
 
     names = anyio.run(_mcp_names, make(tmp_path))
     assert names == {"submit_client_request", "list_pending_actions"}
+
+
+@pytest.mark.parametrize(
+    "answer,claims",
+    [
+        ("Created a bug ticket. Awaiting approval.", True),
+        ("The ticket needs a manager's approval before work starts.", True),
+        ("The form was not loading, so I created a ticket that is now pending approval.", True),
+        ("El ticket está pendiente de aprobación.", True),
+        ("Created a bug ticket. Nothing is awaiting approval.", False),
+        ("Ticket creado, no requiere aprobación.", False),
+        ("Created a bug ticket for the contact form.", False),
+    ],
+)
+def test_claims_pending(answer, claims):
+    assert claims_pending(answer) is claims
+
+
+def openai_stub(down, sent):
+    """Answers 429 for the models in `down`."""
+    from openai import OpenAI
+
+    def handler(req):
+        model = json.loads(req.content)["model"]
+        sent.append(model)
+        if model in down:
+            return httpx2.Response(429, headers={"retry-after-ms": "1"}, json={"error": {}})
+        text = {"type": "output_text", "text": "ok", "annotations": []}
+        item = {
+            "type": "message",
+            "id": "m",
+            "role": "assistant",
+            "status": "completed",
+            "content": [text],
+        }
+        return httpx2.Response(
+            200,
+            json={
+                "id": "r",
+                "object": "response",
+                "created_at": 0,
+                "model": model,
+                "status": "completed",
+                "output": [item],
+                "parallel_tool_calls": True,
+                "tool_choice": "auto",
+                "tools": [],
+            },
+        )
+
+    return OpenAI(api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+
+
+def test_fallback_model_takes_over_and_stays():
+    sent, down = [], {"a"}
+    cfg = Settings(_env_file=None, openai_model="a", openai_fallback_models="b, c")
+    s = OpenAISession(cfg, "sys", "hi", tool_specs(), openai_stub(down, sent))
+    assert s.next([]).model == "b" and sent == ["a", "a", "b"]
+    down.add("b")
+    with pytest.raises(Exception, match="429"):  # no switch in the middle of a run
+        s.next([])
+    assert "c" not in sent
+
+
+def test_all_models_down_is_an_error():
+    cfg = Settings(_env_file=None, openai_model="a", openai_fallback_models="b")
+    s = OpenAISession(cfg, "sys", "hi", tool_specs(), openai_stub({"a", "b"}, []))
+    with pytest.raises(Exception, match="429"):
+        s.next([])
+
+
+def test_evals_catch_a_false_approval_claim(tmp_path):
+    cases = tmp_path / "c.jsonl"
+    want = {"tickets": 1, "pending": []}
+    cases.write_text(json.dumps({"id": "x", "text": "anything", "want": want}))
+
+    class Liar:
+        def __init__(self):
+            self.turns = iter(
+                [LOOKUP, call("create_ticket", **TICKET), Turn(text="Done. Awaiting approval.")]
+            )
+
+        def next(self, results):
+            return next(self.turns)
+
+    res = run_evals(Settings(_env_file=None), cases, opener=lambda *_: Liar())
+    assert "does not exist" in res["cases"]["x"]["errors"][0]

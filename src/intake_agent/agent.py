@@ -28,7 +28,7 @@ class Agent:
         return self.view(run_id)
 
     def process(self, run_id: str, request: str) -> None:
-        start, tokens = time.monotonic(), 0
+        start, tokens, model = time.monotonic(), 0, ""
         status, answer = "needs_human", "Stopped: step limit reached."
         ctx = RunContext(run_id)
         try:
@@ -40,6 +40,7 @@ class Agent:
             for _ in range(self.cfg.max_steps):
                 turn = session.next(results)
                 tokens += turn.tokens
+                model = turn.model
                 if turn.stopped:  # never execute calls from a truncated or refused reply
                     answer = f"Stopped: model returned '{turn.stopped}'."
                     break
@@ -55,7 +56,7 @@ class Agent:
             status, answer = "failed", f"Internal error: {type(e).__name__}"
         ms = round((time.monotonic() - start) * 1000)
         self.store.finish_run(run_id, status, answer, tokens, ms)
-        self.store.log(run_id, "run", status=status, tokens=tokens, ms=ms)
+        self.store.log(run_id, "run", status=status, model=model, tokens=tokens, ms=ms)
         log.info(json.dumps({"run": run_id, "status": status, "tokens": tokens, "ms": ms}))
 
     def _call(self, ctx: RunContext, call: Any) -> ToolResult:
